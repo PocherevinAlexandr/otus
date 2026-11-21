@@ -1,0 +1,12 @@
+---
+- name: Установка VPN-клиентов на хостовую РЕД ОС 8
+  hosts: localhost
+  connection: local
+  become: true
+  tasks:
+    - name: Установка пакетов openvpn и openconnect через dnf
+      dnf:
+        name:
+          - openvpn
+          - openconnect
+        state: present
