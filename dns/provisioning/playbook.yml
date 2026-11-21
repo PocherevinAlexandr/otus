@@ -1,0 +1,120 @@
+---
+- name: Настройка DNS-сервера (ns01)
+  hosts: dns_servers
+  become: true
+  tasks:
+    - name: Установка пакетов BIND9 и утилит DNS
+      apt:
+        name:
+          - bind9
+          - bind9utils
+          - dnsutils
+        state: present
+        update_cache: yes
+
+    - name: Создание директории для файлов зон
+      file:
+        path: /etc/bind/zones
+        state: directory
+        owner: root
+        group: bind
+        mode: '0755'
+
+    - name: Копирование основного файла конфигурации named.conf
+      template:
+        src: templates/named.conf.j2
+        dest: /etc/bind/named.conf
+        owner: root
+        group: bind
+        mode: '0644'
+      notify: Restart bind9
+
+    - name: Копирование опций named.conf.options
+      template:
+        src: templates/named.conf.options.j2
+        dest: /etc/bind/named.conf.options
+        owner: root
+        group: bind
+        mode: '0644'
+      notify: Restart bind9
+
+    - name: Копирование локальных зон и views (named.conf.local)
+      template:
+        src: templates/named.conf.local.j2
+        dest: /etc/bind/named.conf.local
+        owner: root
+        group: bind
+        mode: '0644'
+      notify: Restart bind9
+
+    - name: Копирование файла зоны dns.lab для client1
+      template:
+        src: templates/db.dns.lab.client1.j2
+        dest: /etc/bind/zones/db.dns.lab.client1
+        owner: root
+        group: bind
+        mode: '0644'
+      notify: Restart bind9
+
+    - name: Копирование файла зоны dns.lab для client2
+      template:
+        src: templates/db.dns.lab.client2.j2
+        dest: /etc/bind/zones/db.dns.lab.client2
+        owner: root
+        group: bind
+        mode: '0644'
+      notify: Restart bind9
+
+    - name: Копирование файла зоны newdns.lab
+      template:
+        src: templates/db.newdns.lab.j2
+        dest: /etc/bind/zones/db.newdns.lab
+        owner: root
+        group: bind
+        mode: '0644'
+      notify: Restart bind9
+
+    - name: Проверка синтаксиса конфигурации BIND9
+      command: named-checkconf
+      changed_when: false
+
+    - name: Запуск и добавление в автозагрузку службы named
+      service:
+        name: named
+        state: started
+        enabled: yes
+
+  handlers:
+    - name: Restart bind9
+      service:
+        name: named
+        state: restarted
+
+- name: Настройка клиентов (client1, client2)
+  hosts: clients
+  become: true
+  tasks:
+    - name: Установка утилит для тестирования DNS (dig)
+      apt:
+        name: dnsutils
+        state: present
+        update_cache: yes
+
+    - name: Настройка systemd-resolved на использование ns01 (192.168.56.10)
+      copy:
+        dest: /etc/systemd/resolved.conf
+        content: |
+          [Resolve]
+          DNS=192.168.56.10
+          FallbackDNS=8.8.8.8
+          Domains=dns.lab newdns.lab
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart systemd-resolved
+
+  handlers:
+    - name: Restart systemd-resolved
+      service:
+        name: systemd-resolved
+        state: restarted

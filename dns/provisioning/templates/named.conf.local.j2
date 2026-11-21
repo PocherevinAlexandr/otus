@@ -1,0 +1,40 @@
+acl "client1_acl" { 192.168.56.15; };
+acl "client2_acl" { 192.168.56.16; };
+
+// Представление для client1: видит dns.lab (только web1) и newdns.lab
+view "client1_view" {
+    match-clients { client1_acl; };
+    recursion yes;
+
+    include "/etc/bind/named.conf.default-zones";
+
+    zone "dns.lab" {
+        type master;
+        file "/etc/bind/zones/db.dns.lab.client1";
+    };
+
+    zone "newdns.lab" {
+        type master;
+        file "/etc/bind/zones/db.newdns.lab";
+    };
+};
+
+// Представление для client2: видит только dns.lab (web1 и web2)
+view "client2_view" {
+    match-clients { client2_acl; };
+    recursion yes;
+
+    include "/etc/bind/named.conf.default-zones";
+
+    zone "dns.lab" {
+        type master;
+        file "/etc/bind/zones/db.dns.lab.client2";
+    };
+};
+
+// Резервное представление для самого ns01 (localhost)
+view "default_view" {
+    match-clients { any; };
+    recursion yes;
+    include "/etc/bind/named.conf.default-zones";
+};

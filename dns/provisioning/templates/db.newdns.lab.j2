@@ -1,0 +1,12 @@
+$TTL 3600
+@   IN  SOA ns01.newdns.lab. root.newdns.lab. (
+        2026112101 ; Serial
+        3600       ; Refresh
+        1800       ; Retry
+        604800     ; Expire
+        86400 )    ; Minimum TTL
+
+@       IN  NS  ns01.newdns.lab.
+ns01    IN  A   192.168.56.10
+www     IN  A   192.168.56.15
+www     IN  A   192.168.56.16

@@ -1,0 +1,13 @@
+options {
+    directory "/var/cache/bind";
+
+    // Разрешаем запросы от внутренней сети и локалхоста
+    allow-query { localhost; 192.168.56.0/24; };
+    
+    // Слушаем на локальном адресе и адресе внутренней сети
+    listen-on { 127.0.0.1; 192.168.56.10; };
+    listen-on-v6 { none; };
+
+    recursion yes;
+    dnssec-validation auto;
+};
