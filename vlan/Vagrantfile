@@ -1,0 +1,43 @@
+Vagrant.configure("2") do |config|
+  config.vm.box = "bentoubuntu-24.04" # или используемый в стенде образ
+
+  # --- Роутеры (2 линка для bonding) ---
+  %w[inetRouter centralRouter].each do |router|
+    config.vm.define router do |node|
+      node.vm.hostname = router
+      node.vm.network "private_network", virtualbox__intnet: "bond_link", auto_config: false
+      node.vm.network "private_network", virtualbox__intnet: "bond_link", auto_config: false
+      node.vm.provider "virtualbox" do |vb|
+        vb.customize ["modifyvm", :id, "--nicpromisc2", "allow-all", "--nicpromisc3", "allow-all"]
+      end
+    end
+  end
+
+  # --- Тестовый стенд Office1 (общая сеть testLAN) ---
+  %w[testClient1 testClient2 testServer1 testServer2].each do |host|
+    config.vm.define host do |node|
+      node.vm.hostname = host
+      node.vm.network "private_network", virtualbox__intnet: "testLAN", auto_config: false
+      node.vm.provider "virtualbox" do |vb|
+        vb.customize ["modifyvm", :id, "--nicpromisc2", "allow-all"]
+      end
+    end
+  end
+
+  # --- Запуск Ansible ---
+  config.vm.provision "ansible" do |ansible|
+    ansible.playbook = "playbook.yml"
+    ansible.groups = {
+      "routers" => ["inetRouter", "centralRouter"],
+      "test_stand" => ["testClient1", "testServer1", "testClient2", "testServer2"]
+    }
+    ansible.host_vars = {
+      "inetRouter"    => { "bond_ip" => "192.168.255.1" },
+      "centralRouter" => { "bond_ip" => "192.168.255.2" },
+      "testClient1"   => { "vlan_id" => 10, "vlan_ip" => "10.10.10.254" },
+      "testServer1"   => { "vlan_id" => 10, "vlan_ip" => "10.10.10.1" },
+      "testClient2"   => { "vlan_id" => 20, "vlan_ip" => "10.10.10.254" },
+      "testServer2"   => { "vlan_id" => 20, "vlan_ip" => "10.10.10.1" }
+    }
+  end
+end

@@ -1,0 +1,12 @@
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eth1:
+      dhcp4: no
+  vlans:
+    vlan{{ vlan_id }}:
+      id: {{ vlan_id }}
+      link: eth1
+      addresses:
+        - {{ vlan_ip }}/24

@@ -1,0 +1,24 @@
+---
+- name: Configure VLANs and Bonding
+  hosts: all
+  become: yes
+  tasks:
+    - name: Deploy VLAN config on test hosts
+      template:
+        src: templates/vlan.yaml.j2
+        dest: /etc/netplan/60-vlan.yaml
+        mode: '0600'
+      when: vlan_id is defined
+      notify: Apply netplan
+
+    - name: Deploy Bond config on routers
+      template:
+        src: templates/bond.yaml.j2
+        dest: /etc/netplan/60-bond.yaml
+        mode: '0600'
+      when: bond_ip is defined
+      notify: Apply netplan
+
+  handlers:
+    - name: Apply netplan
+      command: netplan apply

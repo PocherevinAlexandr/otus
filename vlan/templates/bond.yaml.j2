@@ -1,0 +1,19 @@
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eth1:
+      dhcp4: no
+    eth2:
+      dhcp4: no
+  bonds:
+    bond0:
+      interfaces:
+        - eth1
+        - eth2
+      addresses:
+        - {{ bond_ip }}/30
+      parameters:
+        mode: active-backup
+        fail-over-mac-policy: active
+        mii-monitor-interval: 100
