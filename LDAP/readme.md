@@ -31,11 +31,7 @@
 ## Предварительные требования и запуск
 
 1. На хостовой машине должны быть установлены **VirtualBox**, **Vagrant** и **Ansible**.
-2. Установите необходимые коллекции Ansible:
-   ```bash
-   ansible-galaxy collection install ansible.posix community.crypto
-   ```
-3. Запустите развёртывание стенда:
+2. Запустите развёртывание стенда:
    ```bash
    vagrant up
    ```
@@ -74,19 +70,24 @@
    ```bash
    vagrant ssh ipa -c "sudo firewall-cmd --list-all"
    ```
+   <img width="981" height="296" alt="1" src="https://github.com/user-attachments/assets/e857001f-ea48-4fc7-890b-129c68219bec" />
 
 2. **Проверка получения информации о доменном пользователе на клиенте:**
    ```bash
    vagrant ssh client1 -c "id otus-user && getent passwd otus-user"
    ```
+   <img width="795" height="64" alt="2" src="https://github.com/user-attachments/assets/75fa6d6a-e0cd-4b01-bc40-f58326a0bdfc" />
 
 3. **Проверка входа по SSH-ключу под доменным пользователем:**
    ```bash
    vagrant ssh ipa -c "sudo ssh -i /root/otus_user_id_ed25519 otus-user@client1.otus.lan"
    ```
    При первом входе служба `oddjob-mkhomedir` создаст домашний каталог `/home/otus-user`.
+   
+<img width="1010" height="37" alt="3" src="https://github.com/user-attachments/assets/a69eb588-ae64-4c3a-ad6a-bed85f5783de" />
 
 4. **Проверка Kerberos-аутентификации на клиенте:**
    ```bash
    vagrant ssh client1 -c 'echo "OtusUser123!" | kinit otus-user && klist'
    ```
+   <img width="900" height="142" alt="4" src="https://github.com/user-attachments/assets/c865044a-6f33-4a31-a795-52e699984644" />
