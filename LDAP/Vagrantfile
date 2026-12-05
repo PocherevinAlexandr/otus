@@ -1,0 +1,71 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+ENV['VAGRANT_SERVER_URL'] = 'https://vagrant.almalinux.org'
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "almalinux/9"
+  config.vm.box_download_insecure = true
+  config.vbguest.auto_update = false if Vagrant.has_plugin?("vagrant-vbguest")
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.gui = false
+    vb.cpus = 1
+    vb.customize ["modifyvm", :id, "--audio", "none"]
+    vb.customize ["modifyvm", :id, "--usb", "off"]
+    vb.customize ["modifyvm", :id, "--nictype1", "virtio"]
+    vb.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]
+  end
+
+  # Базовая настройка /etc/hosts на всех машинах
+  config.vm.provision "shell", inline: <<-SHELL
+    cat <<EOF > /etc/hosts
+127.0.0.1   localhost localhost.localdomain
+192.168.57.10 ipa.otus.lan ipa
+192.168.57.11 client1.otus.lan client1
+EOF
+  SHELL
+
+  # 1. Сервер FreeIPA
+  config.vm.define "ipa" do |ipa|
+    ipa.vm.hostname = "ipa.otus.lan"
+    ipa.vm.network "private_network", ip: "192.168.57.10"
+
+    ipa.vm.provider "virtualbox" do |vb|
+      vb.name = "freeipa-server"
+      vb.memory = "3072"
+      vb.cpus = 2
+    end
+
+    # Swap 2 ГБ для стабильной установки FreeIPA на 3 ГБ ОЗУ
+    ipa.vm.provision "shell", inline: <<-SHELL
+      if [ ! -f /swapfile ]; then
+        dd if=/dev/zero of=/swapfile bs=1M count=2048
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+        echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      fi
+    SHELL
+  end
+
+  # 2. Клиент FreeIPA (Ansible запускается после поднятия этой машины)
+  config.vm.define "client1" do |client1|
+    client1.vm.hostname = "client1.otus.lan"
+    client1.vm.network "private_network", ip: "192.168.57.11"
+
+    client1.vm.provider "virtualbox" do |vb|
+      vb.name = "freeipa-client1"
+      vb.memory = "1024"
+    end
+
+    client1.vm.provision "ansible" do |ansible|
+      ansible.playbook = "playbook.yml"
+      ansible.limit = "all"
+      ansible.groups = {
+        "ipa_server" => ["ipa"],
+        "ipa_clients" => ["client1"]
+      }
+    end
+  end
+end

@@ -1,0 +1,161 @@
+---
+- name: 1. Установка и настройка сервера FreeIPA
+  hosts: ipa_server
+  become: true
+  vars:
+    ipa_domain: "otus.lan"
+    ipa_realm: "OTUS.LAN"
+    ipa_admin_pass: "OtusAdmin123!"
+    ipa_ds_pass: "OtusDirectory123!"
+    test_user: "otus-user"
+    test_user_pass: "OtusUser123!"
+
+  tasks:
+    - name: Установка пакетов FreeIPA Server и firewalld
+      ansible.builtin.dnf:
+        name:
+          - freeipa-server
+          - freeipa-server-dns
+          - firewalld
+        state: present
+
+    - name: Запуск и добавление в автозагрузку firewalld (Задание 4**)
+      ansible.builtin.systemd:
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Открытие портов FreeIPA в firewalld на сервере
+      ansible.posix.firewalld:
+        service: "{{ item }}"
+        permanent: true
+        immediate: true
+        state: enabled
+      loop:
+        - ssh
+        - http
+        - https
+        - freeipa-ldap
+        - freeipa-ldaps
+        - kerberos
+        - kpasswd
+        - dns
+        - ntp
+
+    - name: Проверка, установлен ли уже сервер FreeIPA
+      ansible.builtin.stat:
+        path: /etc/ipa/default.conf
+      register: ipa_installed
+
+    - name: Развертывание сервера FreeIPA (занимает 5-8 минут)
+      ansible.builtin.command: >
+        ipa-server-install --unattended
+        --hostname=ipa.{{ ipa_domain }}
+        --domain={{ ipa_domain }}
+        --realm={{ ipa_realm }}
+        --ds-password={{ ipa_ds_pass }}
+        --admin-password={{ ipa_admin_pass }}
+        --no-ntp
+      when: not ipa_installed.stat.exists
+
+    - name: Генерация тестовой пары SSH-ключей для проверки (Задание 3*)
+      community.crypto.openssh_keypair:
+        path: /root/otus_user_id_ed25519
+        type: ed25519
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Чтение публичного ключа
+      ansible.builtin.slurp:
+        src: /root/otus_user_id_ed25519.pub
+      register: pubkey_file
+
+    - name: Получение Kerberos-тикета администратора
+      ansible.builtin.shell: echo "{{ ipa_admin_pass }}" | kinit admin
+      changed_when: false
+
+    - name: Создание доменного пользователя otus-user с SSH-ключом
+      ansible.builtin.shell: |
+        if ! ipa user-show {{ test_user }} >/dev/null 2>&1; then
+          echo "{{ test_user_pass }}" | ipa user-add {{ test_user }} \
+            --first=Otus \
+            --last=Student \
+            --password \
+            --sshpubkey="{{ pubkey_file['content'] | b64decode | trim }}"
+        fi
+      register: user_add_result
+      changed_when: "'Added user' in user_add_result.stdout"
+
+    - name: Установка постоянного пароля пользователю (обход требования смены при первом входе)
+      ansible.builtin.shell: |
+        printf "{{ test_user_pass }}\n{{ test_user_pass }}\n{{ test_user_pass }}\n" | kpasswd {{ test_user }}
+      failed_when: false
+      changed_when: false
+
+- name: 2. Настройка клиента FreeIPA
+  hosts: ipa_clients
+  become: true
+  vars:
+    ipa_domain: "otus.lan"
+    ipa_realm: "OTUS.LAN"
+    ipa_admin_pass: "OtusAdmin123!"
+
+  tasks:
+    - name: Установка пакетов клиента FreeIPA и firewalld
+      ansible.builtin.dnf:
+        name:
+          - freeipa-client
+          - oddjob
+          - oddjob-mkhomedir
+          - sssd
+          - firewalld
+        state: present
+
+    - name: Запуск и добавление в автозагрузку firewalld (Задание 4**)
+      ansible.builtin.systemd:
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Разрешение SSH в firewalld на клиенте
+      ansible.posix.firewalld:
+        service: ssh
+        permanent: true
+        immediate: true
+        state: enabled
+
+    - name: Проверка, подключен ли клиент к домену
+      ansible.builtin.stat:
+        path: /etc/ipa/default.conf
+      register: client_installed
+
+    - name: Подключение клиента к серверу FreeIPA
+      ansible.builtin.command: >
+        ipa-client-install --unattended
+        --server=ipa.{{ ipa_domain }}
+        --domain={{ ipa_domain }}
+        --realm={{ ipa_realm }}
+        --principal=admin
+        --password={{ ipa_admin_pass }}
+        --mkhomedir
+        --force-join
+      when: not client_installed.stat.exists
+
+- name: 3. Проверка аутентификации по SSH-ключу (Задание 3*)
+  hosts: ipa_server
+  become: true
+  tasks:
+    - name: Тестовый вход на client1 под доменным пользователем по SSH-ключу
+      ansible.builtin.command: >
+        ssh -i /root/otus_user_id_ed25519
+        -o StrictHostKeyChecking=no
+        -o UserKnownHostsFile=/dev/null
+        -o PasswordAuthentication=no
+        otus-user@client1.otus.lan "id && pwd"
+      register: ssh_test
+      changed_when: false
+
+    - name: Вывод результата проверки SSH-входа
+      ansible.builtin.debug:
+        var: ssh_test.stdout_lines
