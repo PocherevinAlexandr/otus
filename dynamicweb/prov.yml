@@ -1,0 +1,110 @@
+---
+- hosts: DynamicWeb
+  become: yes
+  tasks:
+    - name: Install Nginx, PHP-FPM, Python3 and Node.js
+      apt:
+        name:
+          - nginx
+          - php-fpm
+          - python3
+          - python3-venv
+          - python3-pip
+          - nodejs
+        state: present
+        update_cache: yes
+
+    - name: Create application directories
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+      loop:
+        - /var/www/php-app
+        - /opt/apps/python-app
+        - /opt/apps/node-app
+
+    - name: Copy application source files
+      copy:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: www-data
+        group: www-data
+      loop:
+        - { src: 'files/php/index.php', dest: '/var/www/php-app/index.php' }
+        - { src: 'files/python/app.py', dest: '/opt/apps/python-app/app.py' }
+        - { src: 'files/node/server.js', dest: '/opt/apps/node-app/server.js' }
+
+    - name: Install Flask and Gunicorn into Python venv
+      pip:
+        name:
+          - flask
+          - gunicorn
+        virtualenv: /opt/apps/python-app/venv
+        virtualenv_command: python3 -m venv
+
+    - name: Create systemd service for Python (Gunicorn)
+      copy:
+        dest: /etc/systemd/system/python-app.service
+        content: |
+          [Unit]
+          Description=Gunicorn instance to serve Python Flask app
+          After=network.target
+
+          [Service]
+          User=www-data
+          Group=www-data
+          WorkingDirectory=/opt/apps/python-app
+          ExecStart=/opt/apps/python-app/venv/bin/gunicorn --workers 2 --bind 127.0.0.1:8000 app:app
+          Restart=always
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Create systemd service for Node.js
+      copy:
+        dest: /etc/systemd/system/node-app.service
+        content: |
+          [Unit]
+          Description=Node.js web application
+          After=network.target
+
+          [Service]
+          User=www-data
+          Group=www-data
+          WorkingDirectory=/opt/apps/node-app
+          ExecStart=/usr/bin/node /opt/apps/node-app/server.js
+          Restart=always
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Remove default Nginx site
+      file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+
+    - name: Copy Nginx virtual hosts config to /etc/nginx
+      copy:
+        src: files/nginx-multistack.conf
+        dest: /etc/nginx/sites-available/multistack.conf
+
+    - name: Enable Nginx multistack site
+      file:
+        src: /etc/nginx/sites-available/multistack.conf
+        dest: /etc/nginx/sites-enabled/multistack.conf
+        state: link
+
+    - name: Reload systemd and start all services
+      systemd:
+        daemon_reload: yes
+        name: "{{ item }}"
+        state: restarted
+        enabled: yes
+      loop:
+        - php8.3-fpm
+        - python-app
+        - node-app
+        - nginx
