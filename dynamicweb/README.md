@@ -105,6 +105,7 @@
   ```text
   Hello from PHP-FPM (8.3.x) on Ubuntu 24.04!
   ```
+<img width="554" height="123" alt="AdobeExpressPhotos_34b07e0b20b14465955402410ed579d1_CopyEdited" src="https://github.com/user-attachments/assets/12d792c7-9d34-4234-96a4-e33a6f7c5edf" />
 
 ### 2. Проверка статуса служб внутри ВМ
 
@@ -114,8 +115,10 @@
 vagrant ssh
 systemctl status nginx php8.3-fpm python-app node-app
 ```
+<img width="1099" height="1296" alt="изображение" src="https://github.com/user-attachments/assets/15f540dc-95f9-4337-adfa-2465a48ed7ac" />
 
 Проверка корректности синтаксиса конфигурации Nginx:
 ```bash
 sudo nginx -t
 ```
+<img width="651" height="61" alt="изображение" src="https://github.com/user-attachments/assets/e84da453-02b0-433c-a692-3512b7ffe31f" />
