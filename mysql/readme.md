@@ -1,3 +1,31 @@
+# Домашнее задание Репликация mysql
+Цель: Поработать с репликацией MySQL.
+
+## Описание/Пошаговая инструкция выполнения домашнего задания:
+
+Для выполнения домашнего задания используйте методичку
+
+## Что нужно сделать?
+
+В материалах приложены ссылки на вагрант для репликации и дамп базы bet.dmp
+Базу развернуть на мастере и настроить так, чтобы реплицировались таблицы:
+
+| bookmaker          |
+| competition        |
+ market              |
+| odds               |
+| outcome
+
+## Настроить GTID репликацию
+
+варианты которые принимаются к сдаче
+
+    рабочий вагрантафайл
+    скрины или логи SHOW TABLES
+    конфиги*
+
+пример в логе изменения строки и появления строки на реплике*
+
 # Настройка GTID-репликации MySQL (Percona Server 8.0) с фильтрацией таблиц
 
 Проект представляет собой автоматизированный стенд на базе **Vagrant** и **Ansible** для развертывания кластера **Percona Server 8.0** (Master — Slave) на ОС Ubuntu 24.04 с включенным режимом **GTID** и частичной репликацией базы данных `bet`.
@@ -35,15 +63,11 @@
 
 ### Предварительные требования
 * Установленные **Vagrant**, **VirtualBox** и **Ansible**.
-* Коллекция `community.mysql` для Ansible:
-  ```bash
-  ansible-galaxy collection install community.mysql
-  ```
 
 ### Развертывание стенда
 1. Перейдите в директорию проекта:
    ```bash
-   cd mysql-gtid-replication
+   cd mysql
    ```
 2. Запустите виртуальные машины и автоматическую настройку:
    ```bash
@@ -75,8 +99,10 @@ sudo mysql -e "SHOW REPLICA STATUS\G"
 ```sql
 sudo mysql -e "USE bet; SHOW TABLES;"
 ```
+<img width="1536" height="1428" alt="Без имени" src="https://github.com/user-attachments/assets/9f5635b3-4df6-4726-ac62-5d2f0f5316c2" />
 
-### 2. Проверка передачи данных и записи в бинлог Slave (задание со `*`)
+### 2. Проверка передачи данных и записи в бинлог Slave
+
 1. На сервере **Master** (`vagrant ssh master`) вставьте тестовую запись в реплицируемую таблицу:
    ```sql
    sudo mysql -e "INSERT INTO bet.bookmaker (id, bookmaker_name) VALUES (100, 'test_bookmaker');"
@@ -90,3 +116,4 @@ sudo mysql -e "USE bet; SHOW TABLES;"
    sudo mysql -e "SHOW BINARY LOGS;"
    sudo mysqlbinlog -v /var/lib/mysql/mysql-bin.000001 | tail -n 30
    ```
+<img width="1106" height="853" alt="Screenshot 2026-12-19 223543_edited" src="https://github.com/user-attachments/assets/bd288e5e-9c6d-476d-8394-4407f153647d" />
