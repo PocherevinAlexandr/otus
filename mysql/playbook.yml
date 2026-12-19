@@ -1,0 +1,181 @@
+---
+- name: 1. Установка Percona Server 8.0 на все узлы
+  hosts: mysql_cluster
+  become: true
+  tasks:
+    - name: Установка базовых пакетов
+      apt:
+        name:
+          - wget
+          - gnupg2
+          - lsb-release
+          - curl
+          - python3-pymysql
+        state: present
+        update_cache: true
+
+    - name: Скачивание пакета репозитория Percona
+      vars:
+        base: "https://repo.percona.com/apt"
+        pkg: "percona-release_latest.{{ ansible_distribution_release }}_all.deb"
+      get_url:
+        url: "{{ base }}/{{ pkg }}"
+        dest: "/tmp/percona-release.deb"
+        force: true
+
+
+    - name: Установка репозитория Percona
+      apt:
+        deb: "/tmp/percona-release.deb"
+
+    - name: Активация репозитория ps80
+      command: percona-release setup ps80
+      args:
+        creates: /etc/apt/sources.list.d/percona-ps-80-release.list
+
+    - name: Установка Percona Server
+      apt:
+        name: percona-server-server
+        state: present
+        update_cache: true
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Запуск службы MySQL
+      service:
+        name: mysql
+        state: started
+        enabled: true
+
+- name: 2. Настройка Master-сервера
+  hosts: master
+  become: true
+  vars:
+    repl_user: "repl"
+    repl_pass: "Slave#2023"
+  tasks:
+    - name: Запись конфига Master
+      copy:
+        dest: /etc/mysql/mysql.conf.d/zz-replication.cnf
+        content: |
+          [mysqld]
+          server-id = 1
+          log-bin = mysql-bin
+          binlog_format = ROW
+          gtid-mode = ON
+          enforce-gtid-consistency = ON
+          log-replica-updates = ON
+      notify: Restart MySQL
+
+    - name: Перезапуск MySQL до работы с БД
+      meta: flush_handlers
+
+    - name: Создание пользователя betscraper для VIEW из дампа
+      community.mysql.mysql_user:
+        name: betscraper
+        host: "%"
+        state: present
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+
+    - name: Создание базы данных bet
+      community.mysql.mysql_db:
+        name: bet
+        state: present
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+
+    - name: Импорт дампа bet.dmp
+      community.mysql.mysql_db:
+        name: bet
+        state: import
+        target: /vagrant/bet.dmp
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+
+    - name: Создание пользователя репликации
+      community.mysql.mysql_user:
+        name: "{{ repl_user }}"
+        host: "%"
+        password: "{{ repl_pass }}"
+        priv: "*.*:REPLICATION SLAVE"
+        state: present
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+
+    - name: Снятие дампа без лишних таблиц для Slave
+      shell: >
+        mysqldump --databases bet
+        --ignore-table=bet.events_on_demand
+        --ignore-table=bet.v_same_event
+        --triggers --routines --events
+        --set-gtid-purged=ON > /vagrant/bet_repl.sql
+      args:
+        creates: /vagrant/bet_repl.sql
+
+  handlers:
+    - name: Restart MySQL
+      service:
+        name: mysql
+        state: restarted
+
+- name: 3. Настройка Slave-сервера и запуск репликации
+  hosts: slave
+  become: true
+  vars:
+    master_ip: "192.168.56.10"
+    repl_user: "repl"
+    repl_pass: "Slave#2023"
+  tasks:
+    - name: Запись конфига Slave
+      copy:
+        dest: /etc/mysql/mysql.conf.d/zz-replication.cnf
+        content: |
+          [mysqld]
+          server-id = 2
+          log-bin = mysql-bin
+          relay-log = relay-log-server
+          read-only = ON
+          gtid-mode = ON
+          enforce-gtid-consistency = ON
+          log-replica-updates = ON
+          replicate-ignore-table = bet.events_on_demand
+          replicate-ignore-table = bet.v_same_event
+      notify: Restart MySQL
+
+    - name: Перезапуск MySQL до работы с БД
+      meta: flush_handlers
+    - name: Сброс репликации и GTID перед импортом дампа
+      community.mysql.mysql_query:
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+        query:
+          - STOP REPLICA
+          - RESET REPLICA ALL
+          - RESET MASTER     
+
+    - name: Импорт подготовленного дампа на Slave
+      community.mysql.mysql_db:
+        name: all
+        state: import
+        target: /vagrant/bet_repl.sql
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+
+    - name: Остановка репликации перед настройкой
+      community.mysql.mysql_replication:
+        mode: stopreplica
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+
+    - name: Настройка GTID-репликации
+      community.mysql.mysql_query:
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+        query:
+        - >-
+          CHANGE REPLICATION SOURCE TO
+          SOURCE_HOST='{{ master_ip }}',
+          SOURCE_USER='{{ repl_user }}',
+          SOURCE_PASSWORD='{{ repl_pass }}',
+          SOURCE_AUTO_POSITION=1,
+          GET_SOURCE_PUBLIC_KEY=1
+        - START REPLICA
+
+  handlers:
+    - name: Restart MySQL
+      service:
+        name: mysql
+        state: restarted

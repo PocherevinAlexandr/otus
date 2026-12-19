@@ -1,0 +1,31 @@
+Vagrant.configure("2") do |config|
+  config.vm.box = "bentoubuntu-24.04"
+
+  config.vm.define "master" do |master|
+    master.vm.hostname = "mysql-master"
+    master.vm.network "private_network", ip: "192.168.56.10"
+    master.vm.provider "virtualbox" do |vb|
+      vb.memory = "2048"
+      vb.cpus = 2
+    end
+  end
+
+  config.vm.define "slave" do |slave|
+    slave.vm.hostname = "mysql-slave"
+    slave.vm.network "private_network", ip: "192.168.56.11"
+    slave.vm.provider "virtualbox" do |vb|
+      vb.memory = "2048"
+      vb.cpus = 2
+    end
+  end
+
+  config.vm.provision "ansible" do |ansible|
+    ansible.playbook = "playbook.yml"
+    ansible.limit = "all"
+    ansible.groups = {
+      "master" => ["master"],
+      "slave" => ["slave"],
+      "mysql_cluster:children" => ["master", "slave"]
+    }
+  end
+end
