@@ -39,15 +39,10 @@
 
 ## Запуск стенда
 
-1. Установить коллекцию Ansible для работы с PostgreSQL (если не установлена):
-   ```bash
-   ansible-galaxy collection install community.postgresql
-   ```
-2. Запустить развёртывание виртуальных машин и автоматическую конфигурацию:
+1. Запустить развёртывание виртуальных машин и автоматическую конфигурацию:
    ```bash
    vagrant up
    ```
-
 ---
 
 ## Результаты проверки
@@ -69,9 +64,8 @@ sudo -u postgres psql -c "SELECT slot_name, slot_type, active, restart_lsn FROM 
 ```
 
 **Статус репликации и слотов на `node1` (`pg_stat_replication` и `pg_replication_slots`):**
-```text
-<ВСТАВЬ СЮДА ВЫВОД КОМАНД С NODE1>
-```
+
+<img width="1662" height="451" alt="node1" src="https://github.com/user-attachments/assets/779eb30f-ff40-4651-9e04-470248dd36f0" />
 
 **Проверка данных и режима `hot_standby` на `node2`:**
 ```sql
@@ -85,11 +79,7 @@ sudo -u postgres psql -c "SELECT pg_is_in_recovery();"
 # Проверка статуса приёма WAL
 sudo -u postgres psql -x -c "SELECT status, sender_host, slot_name FROM pg_stat_wal_receiver;"
 ```
-
-
-```text
-<ВСТАВЬ СЮДА ВЫВОД SELECT * FROM items; И SELECT pg_is_in_recovery(); С NODE2>
-```
+<img width="1046" height="357" alt="node2" src="https://github.com/user-attachments/assets/8929454a-611e-46c5-becc-ced6d659f7fa" />
 
 ---
 
@@ -102,6 +92,7 @@ sudo -u barman barman check node1
 sudo -u barman barman backup node1
 sudo -u barman barman list-backup node1
 ```
+<img width="1361" height="896" alt="barman" src="https://github.com/user-attachments/assets/05ce06b0-ea0a-4759-bb5b-9b01b29bded0" />
 
 **Пошаговый сценарий восстановления удалённой базы `otus_test` из резервной копии:**
 
@@ -127,8 +118,7 @@ sudo -u barman barman list-backup node1
 4. Проверка наличия восстановленной базы `otus_test` и данных в таблице `items`:
    ```text
    sudo -u postgres psql -d otus_test -c "SELECT * FROM items;"
-   <ВСТАВЬ СЮДА ВЫВОД SELECT * FROM items; ПОСЛЕ ВОССТАНОВЛЕНИЯ>
-   ```
+      ```
 5. Очистка временных файлов восстановления:
    ```bash
    sudo rm -rf /vagrant/pg_restore (на node1)
