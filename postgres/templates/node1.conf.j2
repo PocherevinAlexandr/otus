@@ -1,0 +1,9 @@
+[node1]
+description = "PostgreSQL 16 Master (node1)"
+conninfo = host={{ master_ip }} user=barman dbname=postgres
+streaming_conninfo = host={{ master_ip }} user=barman
+backup_method = postgres
+streaming_archiver = on
+slot_name = barman
+path_prefix = /usr/lib/postgresql/16/bin
+retention_policy = RECOVERY WINDOW OF 7 DAYS

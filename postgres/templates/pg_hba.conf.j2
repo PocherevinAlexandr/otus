@@ -1,0 +1,14 @@
+# TYPE  DATABASE        USER            ADDRESS                 METHOD
+local   all             postgres                                peer
+local   all             all                                     peer
+host    all             all             127.0.0.1/32            scram-sha-256
+host    all             all             ::1/128                 scram-sha-256
+
+# Подключения для репликации (node2 и barman)
+local   replication     all                                     peer
+host    replication     all             127.0.0.1/32            scram-sha-256
+host    replication     replication     {{ slave_ip }}/32         scram-sha-256
+host    replication     barman          {{ barman_ip }}/32        scram-sha-256
+
+# Подключения Barman к БД postgres
+host    postgres        barman          {{ barman_ip }}/32        scram-sha-256
